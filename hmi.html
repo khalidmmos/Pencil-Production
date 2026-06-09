@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pencil Production Line – HMI</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Rajdhani:wght@400;600;700&family=Orbitron:wght@400;700;900&display=swap');
+
+  :root {
+    --bg:        #0a0c10;
+    --panel:     #0f1219;
+    --border:    #1e2535;
+    --accent:    #00d4ff;
+    --accent2:   #ffd000;
+    --green:     #00e676;
+    --red:       #ff1744;
+    --orange:    #ff6d00;
+    --text:      #c8d8e8;
+    --dim:       #4a5568;
+    --glow:      0 0 12px rgba(0,212,255,0.35);
+    --glow-r:    0 0 14px rgba(255,23,68,0.5);
+    --glow-g:    0 0 12px rgba(0,230,118,0.4);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 15px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── SCANLINE OVERLAY ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 9999;
+  }
+
+  /* ── HEADER ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 28px;
+    border-bottom: 1px solid var(--border);
+    background: linear-gradient(90deg, #0d1420 0%, #0a0c10 60%);
+    position: sticky; top: 0; z-index: 100;
+  }
+
+  .brand {
+    display: flex; align-items: center; gap: 14px;
+  }
+  .brand-icon {
+    width: 38px; height: 38px;
+    background: linear-gradient(135deg, var(--accent), #006fa8);
+    clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  .brand-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 17px; font-weight: 700;
+    color: var(--accent);
+    text-shadow: var(--glow);
+    letter-spacing: 2px;
+  }
+  .brand-sub {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px; color: var(--dim);
+    letter-spacing: 1px;
+  }
+
+  .header-right {
+    display: flex; align-items: center; gap: 24px;
+  }
+  .clock {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 20px; color: var(--accent);
+    text-shadow: var(--glow);
+  }
+  .version {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px; color: var(--dim);
+  }
+
+  /* ── MACHINE STATUS BAR ── */
+  .status-bar {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 28px;
+    border-bottom: 1px solid var(--border);
+    background: #0c0e14;
+  }
+  .status-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px; color: var(--dim);
+    text-transform: uppercase; letter-spacing: 1px;
+  }
+  .status-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 16px;
+    border-radius: 3px;
+    font-family: 'Orbitron', monospace;
+    font-size: 13px; font-weight: 700;
+    letter-spacing: 2px;
+    transition: all 0.3s;
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0.3; }
+  }
+
+  .state-running  { background: rgba(0,230,118,0.1); color: var(--green); border: 1px solid var(--green); box-shadow: var(--glow-g); }
+  .state-stopped  { background: rgba(74,85,104,0.2); color: var(--dim);   border: 1px solid var(--dim); }
+  .state-faulted  { background: rgba(255,23,68,0.12); color: var(--red);   border: 1px solid var(--red); box-shadow: var(--glow-r); animation: fault-blink 0.6s ease-in-out infinite; }
+  .state-standby  { background: rgba(255,109,0,0.1);  color: var(--orange);border: 1px solid var(--orange); }
+  @keyframes fault-blink {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0.6; }
+  }
+
+  .fault-msg {
+    margin-left: 12px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 12px; color: var(--red);
+    animation: fault-blink 0.6s ease-in-out infinite;
+  }
+
+  /* ── MAIN GRID ── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 260px 1fr 280px;
+    grid-template-rows: auto auto;
+    gap: 16px;
+    padding: 16px 28px 24px;
+  }
+
+  /* ── PANELS ── */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .panel-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255,255,255,0.02);
+  }
+  .panel-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 11px; font-weight: 700;
+    letter-spacing: 2px; color: var(--accent);
+    text-transform: uppercase;
+  }
+  .panel-body {
+    padding: 16px;
+  }
+
+  /* ── CONTROLS ── */
+  .controls-panel { grid-column: 1; grid-row: 1; }
+
+  .btn {
+    width: 100%;
+    padding: 13px 20px;
+    margin-bottom: 10px;
+    border: 1px solid;
+    border-radius: 4px;
+    font-family: 'Orbitron', monospace;
+    font-size: 13px; font-weight: 700;
+    letter-spacing: 2px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-transform: uppercase;
+    position: relative; overflow: hidden;
+  }
+  .btn::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: rgba(255,255,255,0.05);
+    opacity: 0; transition: opacity 0.2s;
+  }
+  .btn:hover::after { opacity: 1; }
+  .btn:active { transform: scale(0.97); }
+
+  .btn-start {
+    background: rgba(0,230,118,0.08);
+    border-color: var(--green);
+    color: var(--green);
+    box-shadow: inset 0 0 0 0 var(--green);
+  }
+  .btn-start:hover:not(:disabled) {
+    background: rgba(0,230,118,0.18);
+    box-shadow: var(--glow-g), inset 0 0 20px rgba(0,230,118,0.05);
+  }
+  .btn-stop {
+    background: rgba(255,23,68,0.08);
+    border-color: var(--red);
+    color: var(--red);
+  }
+  .btn-stop:hover:not(:disabled) {
+    background: rgba(255,23,68,0.18);
+    box-shadow: var(--glow-r);
+  }
+  .btn-reset {
+    background: rgba(255,109,0,0.08);
+    border-color: var(--orange);
+    color: var(--orange);
+  }
+  .btn-reset:hover:not(:disabled) {
+    background: rgba(255,109,0,0.18);
+    box-shadow: 0 0 12px rgba(255,109,0,0.4);
+  }
+  .btn:disabled {
+    opacity: 0.3; cursor: not-allowed;
+  }
+
+  /* ── METRICS ── */
+  .metric {
+    display: flex; flex-direction: column;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .metric:last-child { border-bottom: none; padding-bottom: 0; }
+  .metric-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px; color: var(--dim);
+    text-transform: uppercase; letter-spacing: 1px;
+    margin-bottom: 4px;
+  }
+  .metric-value {
+    font-family: 'Orbitron', monospace;
+    font-size: 26px; font-weight: 700;
+    color: var(--accent);
+    text-shadow: var(--glow);
+    line-height: 1;
+  }
+  .metric-unit {
+    font-size: 12px; color: var(--dim);
+    font-family: 'Share Tech Mono', monospace;
+    margin-top: 2px;
+  }
+
+  /* ── PRODUCTION VISUALIZER ── */
+  .visualizer-panel {
+    grid-column: 2; grid-row: 1 / 3;
+  }
+
+  canvas#lineCanvas {
+    width: 100%; display: block;
+    background: #070910;
+    border-radius: 0 0 4px 4px;
+  }
+
+  /* ── GAUGES ── */
+  .gauges-panel { grid-column: 3; grid-row: 1; }
+
+  .gauge-wrap {
+    display: flex; flex-direction: column; align-items: center;
+    margin-bottom: 18px;
+  }
+  .gauge-label {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px; color: var(--dim);
+    letter-spacing: 1px; text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .arc-gauge {
+    position: relative; width: 110px; height: 60px;
+    overflow: visible;
+  }
+
+  /* ── COMPONENT STATUS GRID ── */
+  .components-panel { grid-column: 1; grid-row: 2; }
+
+  .comp-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+  }
+  .comp-row:last-child { border-bottom: none; }
+  .comp-name {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px; color: var(--text);
+    flex: 1;
+  }
+  .comp-count {
+    font-family: 'Orbitron', monospace;
+    font-size: 12px; color: var(--accent);
+    width: 36px; text-align: right;
+  }
+  .comp-bar-wrap {
+    width: 70px; height: 6px;
+    background: var(--border);
+    border-radius: 3px; overflow: hidden;
+    margin: 0 10px;
+  }
+  .comp-bar {
+    height: 100%; border-radius: 3px;
+    transition: width 0.4s ease;
+    background: var(--accent);
+  }
+
+  /* ── EVENT LOG ── */
+  .log-panel { grid-column: 3; grid-row: 2; }
+
+  .event-log {
+    height: 230px; overflow-y: auto;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px;
+    padding: 6px 0;
+  }
+  .event-log::-webkit-scrollbar { width: 4px; }
+  .event-log::-webkit-scrollbar-track { background: var(--bg); }
+  .event-log::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .ev-row {
+    display: flex; gap: 8px;
+    padding: 3px 6px;
+    border-radius: 2px;
+    margin-bottom: 1px;
+    animation: ev-in 0.3s ease;
+  }
+  @keyframes ev-in { from { opacity: 0; transform: translateX(6px); } to { opacity: 1; transform: none; } }
+  .ev-ts   { color: var(--dim); min-width: 56px; }
+  .ev-lvl  { min-width: 40px; font-weight: bold; }
+  .ev-msg  { color: var(--text); flex: 1; }
+  .ev-INFO  .ev-lvl  { color: var(--accent); }
+  .ev-WARN  .ev-lvl  { color: var(--accent2); }
+  .ev-WARN  { background: rgba(255,208,0,0.03); }
+  .ev-ERROR .ev-lvl  { color: var(--red); }
+  .ev-ERROR { background: rgba(255,23,68,0.05); }
+
+  /* ── TEMPERATURE SPARKLINE ── */
+  .spark-row {
+    display: flex; align-items: flex-end;
+    gap: 2px; height: 36px;
+    margin-top: 10px;
+  }
+  .spark-bar {
+    flex: 1; border-radius: 1px 1px 0 0;
+    background: var(--accent);
+    transition: height 0.4s ease;
+    opacity: 0.7;
+    min-height: 2px;
+  }
+
+  /* responsive */
+  @media (max-width: 1100px) {
+    .main-grid { grid-template-columns: 220px 1fr; grid-template-rows: auto auto auto; }
+    .visualizer-panel { grid-column: 2; grid-row: 1; }
+    .gauges-panel     { grid-column: 1; grid-row: 2; }
+    .log-panel        { grid-column: 2; grid-row: 2; }
+    .components-panel { grid-column: 1 / 3; grid-row: 3; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════════════ HEADER -->
+<header>
+  <div class="brand">
+    <div class="brand-icon">✏</div>
+    <div>
+      <div class="brand-title">PENCIL-LINE HMI</div>
+      <div class="brand-sub">Advanced Manufacturing Control System v1.0</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div>
+      <div class="version">BUILD 2025.06 · LINE-A</div>
+    </div>
+    <div class="clock" id="clock">--:--:--</div>
+  </div>
+</header>
+
+<!-- ═══════════════════════════════════════════════════════ STATUS BAR -->
+<div class="status-bar">
+  <span class="status-label">MACHINE STATE:</span>
+  <span class="status-badge state-stopped" id="stateBadge">
+    <span class="status-dot" style="background:var(--dim)"></span>
+    <span id="stateText">STOPPED</span>
+  </span>
+  <span class="fault-msg" id="faultMsg" style="display:none"></span>
+  <span style="flex:1"></span>
+  <span class="status-label" id="uptimeLabel">UPTIME: 00:00:00</span>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ MAIN GRID -->
+<div class="main-grid">
+
+  <!-- ─── CONTROLS ─── -->
+  <div class="panel controls-panel">
+    <div class="panel-header">
+      <span class="panel-title">Controls</span>
+      <span style="font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--dim)">OPERATOR</span>
+    </div>
+    <div class="panel-body">
+      <button class="btn btn-start" id="btnStart" onclick="sendControl('start')">▶ START</button>
+      <button class="btn btn-stop"  id="btnStop"  onclick="sendControl('stop')" disabled>■ STOP</button>
+      <button class="btn btn-reset" id="btnReset" onclick="sendControl('reset')">↺ RESET</button>
+
+      <div style="margin-top:18px; border-top:1px solid var(--border); padding-top:14px;">
+        <div class="metric">
+          <div class="metric-label">Pencils Shipped</div>
+          <div class="metric-value" id="mParts">0</div>
+          <div class="metric-unit">units</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Parts Rejected</div>
+          <div class="metric-value" id="mRejected" style="color:var(--red);font-size:20px">0</div>
+          <div class="metric-unit">units</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">Assembly Fails</div>
+          <div class="metric-value" id="mFails" style="color:var(--orange);font-size:20px">0</div>
+          <div class="metric-unit">incidents</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── PRODUCTION VISUALIZER ─── -->
+  <div class="panel visualizer-panel">
+    <div class="panel-header">
+      <span class="panel-title">Production Line Visualizer</span>
+      <span style="font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--dim)" id="vizFps">30 FPS</span>
+    </div>
+    <canvas id="lineCanvas" height="380"></canvas>
+  </div>
+
+  <!-- ─── GAUGES ─── -->
+  <div class="panel gauges-panel">
+    <div class="panel-header">
+      <span class="panel-title">Live Metrics</span>
+    </div>
+    <div class="panel-body">
+
+      <div class="gauge-wrap">
+        <div class="gauge-label">Temperature (°C)</div>
+        <svg class="arc-gauge" viewBox="0 0 110 60">
+          <path d="M10,55 A45,45 0 0,1 100,55" fill="none" stroke="#1e2535" stroke-width="8" stroke-linecap="round"/>
+          <path id="gaugeArc" d="M10,55 A45,45 0 0,1 100,55" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="round"
+                stroke-dasharray="141.37" stroke-dashoffset="141.37" style="transition:stroke-dashoffset 0.5s ease;"/>
+          <text x="55" y="52" text-anchor="middle" font-family="Orbitron,monospace" font-size="14" font-weight="700" fill="var(--accent)" id="gaugeText">0</text>
+        </svg>
+        <!-- sparkline -->
+        <div class="spark-row" id="tempSpark"></div>
+      </div>
+
+      <div style="border-top:1px solid var(--border);padding-top:14px;margin-top:4px;">
+        <div class="gauge-wrap">
+          <div class="gauge-label">OEE (%)</div>
+          <svg class="arc-gauge" viewBox="0 0 110 60">
+            <path d="M10,55 A45,45 0 0,1 100,55" fill="none" stroke="#1e2535" stroke-width="8" stroke-linecap="round"/>
+            <path id="oeeArc" d="M10,55 A45,45 0 0,1 100,55" fill="none" stroke="var(--green)" stroke-width="8" stroke-linecap="round"
+                  stroke-dasharray="141.37" stroke-dashoffset="141.37" style="transition:stroke-dashoffset 0.5s ease;"/>
+            <text x="55" y="52" text-anchor="middle" font-family="Orbitron,monospace" font-size="14" font-weight="700" fill="var(--green)" id="oeeText">0</text>
+          </svg>
+        </div>
+
+        <div class="gauge-wrap" style="margin-top:10px;">
+          <div class="gauge-label">Defect Rate (%)</div>
+          <svg class="arc-gauge" viewBox="0 0 110 60">
+            <path d="M10,55 A45,45 0 0,1 100,55" fill="none" stroke="#1e2535" stroke-width="8" stroke-linecap="round"/>
+            <path id="defArc" d="M10,55 A45,45 0 0,1 100,55" fill="none" stroke="var(--red)" stroke-width="8" stroke-linecap="round"
+                  stroke-dasharray="141.37" stroke-dashoffset="141.37" style="transition:stroke-dashoffset 0.5s ease;"/>
+            <text x="55" y="52" text-anchor="middle" font-family="Orbitron,monospace" font-size="14" font-weight="700" fill="var(--red)" id="defText">0</text>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ─── COMPONENT BREAKDOWN ─── -->
+  <div class="panel components-panel">
+    <div class="panel-header">
+      <span class="panel-title">Component Status</span>
+    </div>
+    <div class="panel-body">
+      <div id="compList"></div>
+    </div>
+  </div>
+
+  <!-- ─── EVENT LOG ─── -->
+  <div class="panel log-panel">
+    <div class="panel-header">
+      <span class="panel-title">Event Log</span>
+      <span style="font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--dim)" id="evCount">0 events</span>
+    </div>
+    <div class="event-log" id="eventLog"></div>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ SCRIPTS -->
+<script>
+// ───────────────────────────────────────────────────────────
+// CONFIG – point to your Flask API
+// ───────────────────────────────────────────────────────────
+const API = 'http://localhost:5000';
+
+// ───────────────────────────────────────────────────────────
+// CLOCK
+// ───────────────────────────────────────────────────────────
+setInterval(() => {
+  document.getElementById('clock').textContent =
+    new Date().toLocaleTimeString('en-GB', {hour12:false});
+}, 500);
+
+// ───────────────────────────────────────────────────────────
+// GAUGE ARC HELPER
+// ───────────────────────────────────────────────────────────
+function setArc(id, value, max) {
+  const total = 141.37;
+  const offset = total - (Math.min(value, max) / max) * total;
+  document.getElementById(id).style.strokeDashoffset = offset;
+}
+
+// ───────────────────────────────────────────────────────────
+// SPARKLINE
+// ───────────────────────────────────────────────────────────
+const tempHistory = Array(24).fill(25);
+function updateSpark(temp) {
+  tempHistory.push(temp);
+  tempHistory.shift();
+  const min = Math.min(...tempHistory);
+  const max = Math.max(...tempHistory) || 1;
+  const el = document.getElementById('tempSpark');
+  el.innerHTML = tempHistory.map(v => {
+    const h = Math.max(3, ((v - min) / (max - min + 0.01)) * 34);
+    const hue = v > 65 ? 'var(--red)' : v > 58 ? 'var(--accent2)' : 'var(--accent)';
+    return `<div class="spark-bar" style="height:${h}px;background:${hue}"></div>`;
+  }).join('');
+}
+
+// ───────────────────────────────────────────────────────────
+// COMPONENT BAR
+// ───────────────────────────────────────────────────────────
+const COMP_NAMES = ['graphite_core','wooden_body','eraser','ferrule'];
+const COMP_LABELS= ['Graphite Core','Wooden Body','Eraser','Ferrule'];
+let compCounts = {graphite_core:0,wooden_body:0,eraser:0,ferrule:0};
+
+function renderComponents() {
+  const max = Math.max(...Object.values(compCounts), 1);
+  document.getElementById('compList').innerHTML = COMP_NAMES.map((n,i) => {
+    const pct = (compCounts[n] / max * 100).toFixed(0);
+    return `<div class="comp-row">
+      <div class="comp-name">${COMP_LABELS[i]}</div>
+      <div class="comp-bar-wrap"><div class="comp-bar" style="width:${pct}%"></div></div>
+      <div class="comp-count">${compCounts[n]}</div>
+    </div>`;
+  }).join('');
+}
+renderComponents();
+
+// ───────────────────────────────────────────────────────────
+// EVENT LOG
+// ───────────────────────────────────────────────────────────
+let lastEvCount = 0;
+function renderEvents(events) {
+  const log = document.getElementById('eventLog');
+  if (events.length === lastEvCount) return;
+  const newEvs = events.slice(lastEvCount);
+  lastEvCount = events.length;
+  document.getElementById('evCount').textContent = `${events.length} events`;
+  newEvs.forEach(ev => {
+    const div = document.createElement('div');
+    div.className = `ev-row ev-${ev.level}`;
+    div.innerHTML = `<span class="ev-ts">${ev.ts}</span><span class="ev-lvl">${ev.level}</span><span class="ev-msg">${ev.message}</span>`;
+    log.appendChild(div);
+  });
+  log.scrollTop = log.scrollHeight;
+}
+
+// ───────────────────────────────────────────────────────────
+// STATUS BADGE
+// ───────────────────────────────────────────────────────────
+const stateMap = {
+  'Running': { cls:'state-running', dotColor:'var(--green)', label:'RUNNING' },
+  'Stopped': { cls:'state-stopped', dotColor:'var(--dim)',   label:'STOPPED' },
+  'Faulted': { cls:'state-faulted', dotColor:'var(--red)',   label:'FAULTED' },
+  'Standby': { cls:'state-standby', dotColor:'var(--orange)','label':'STANDBY' },
+};
+
+let prevMachineState = '';
+function updateStatusBadge(machineState, faultMsg) {
+  if (machineState === prevMachineState) return;
+  prevMachineState = machineState;
+  const badge = document.getElementById('stateBadge');
+  const info  = stateMap[machineState] || stateMap['Stopped'];
+  badge.className = `status-badge ${info.cls}`;
+  badge.querySelector('.status-dot').style.background = info.dotColor;
+  document.getElementById('stateText').textContent = info.label;
+  const fm = document.getElementById('faultMsg');
+  if (faultMsg) { fm.style.display=''; fm.textContent='⚠ '+faultMsg; }
+  else fm.style.display='none';
+}
+
+// ───────────────────────────────────────────────────────────
+// UPTIME FORMATTER
+// ───────────────────────────────────────────────────────────
+function fmtTime(s) {
+  const h = String(Math.floor(s/3600)).padStart(2,'0');
+  const m = String(Math.floor((s%3600)/60)).padStart(2,'0');
+  const sc= String(s%60).padStart(2,'0');
+  return `${h}:${m}:${sc}`;
+}
+
+// ───────────────────────────────────────────────────────────
+// POLL API
+// ───────────────────────────────────────────────────────────
+let apiOnline = false;
+
+async function poll() {
+  try {
+    const r = await fetch(`${API}/status`, {signal: AbortSignal.timeout(2000)});
+    const d = await r.json();
+    apiOnline = true;
+
+    // counters
+    document.getElementById('mParts').textContent    = d.parts_total;
+    document.getElementById('mRejected').textContent = d.parts_rejected;
+    document.getElementById('mFails').textContent    = d.assembly_fails;
+    document.getElementById('uptimeLabel').textContent= `UPTIME: ${fmtTime(d.uptime_s)}`;
+
+    // gauges
+    setArc('gaugeArc', d.temperature, 80);
+    document.getElementById('gaugeText').textContent = d.temperature.toFixed(1);
+    updateSpark(d.temperature);
+
+    setArc('oeeArc', d.oee, 100);
+    document.getElementById('oeeText').textContent = d.oee.toFixed(1);
+
+    setArc('defArc', d.defect_rate, 20);
+    document.getElementById('defText').textContent = d.defect_rate.toFixed(1);
+
+    // status badge
+    updateStatusBadge(d.machine_state, d.fault_message);
+
+    // buttons
+    document.getElementById('btnStart').disabled = d.running || d.faulted;
+    document.getElementById('btnStop').disabled  = !d.running;
+
+    // events
+    renderEvents(d.events || []);
+
+    // component counts (estimate from total parts)
+    const base = d.parts_total + d.parts_rejected;
+    if (base > 0) {
+      COMP_NAMES.forEach(n => { compCounts[n] = base + Math.floor(Math.random()*3); });
+      renderComponents();
+    }
+
+  } catch(e) {
+    if (apiOnline) {
+      apiOnline = false;
+      updateStatusBadge('Faulted', 'API unreachable – backend offline');
+    }
+  }
+}
+
+setInterval(poll, 900);
+
+// ───────────────────────────────────────────────────────────
+// CONTROL ACTIONS
+// ───────────────────────────────────────────────────────────
+async function sendControl(action) {
+  try {
+    const r = await fetch(`${API}/control/${action}`, {method:'POST'});
+    const d = await r.json();
+    if (!d.ok && d.error) alert(d.error);
+    await poll();
+  } catch(e) {
+    alert('Cannot reach API server. Make sure api.py is running.');
+  }
+}
+
+// ───────────────────────────────────────────────────────────
+// CANVAS PRODUCTION LINE ANIMATION
+// ───────────────────────────────────────────────────────────
+const canvas = document.getElementById('lineCanvas');
+const ctx    = canvas.getContext('2d');
+let W, H;
+
+function resize() {
+  W = canvas.offsetWidth * devicePixelRatio;
+  H = 380 * devicePixelRatio;
+  canvas.width  = W;
+  canvas.height = H;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+  W = canvas.offsetWidth;
+  H = 380;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Station definitions
+const STATIONS = [
+  { id:'core',   label:'GRAPHITE\nCORE',    color:'#00d4ff', x:0.10 },
+  { id:'body',   label:'WOODEN\nBODY',      color:'#c8a060', x:0.26 },
+  { id:'eraser', label:'ERASER',            color:'#ff6d8a', x:0.42 },
+  { id:'ferrule',label:'FERRULE',           color:'#a0c8ff', x:0.58 },
+  { id:'assm',   label:'ASSEMBLY',          color:'#ffd000', x:0.72 },
+  { id:'pack',   label:'PACKAGING',         color:'#00e676', x:0.88 },
+];
+
+// Particle system
+const particles = [];
+let frameCount = 0;
+let isRunning  = false;
+
+class Particle {
+  constructor(stIdx) {
+    const st = STATIONS[stIdx];
+    this.x    = st.x * W;
+    this.y    = H * 0.5;
+    this.tx   = (stIdx < STATIONS.length - 1) ? STATIONS[stIdx+1].x * W : W + 50;
+    this.ty   = H * 0.5;
+    this.color= st.color;
+    this.size = 5 + Math.random() * 3;
+    this.speed= 0.4 + Math.random() * 0.3;
+    this.alpha= 1;
+    this.done = false;
+    this.defective = Math.random() < 0.05;
+  }
+  update() {
+    const dx = this.tx - this.x;
+    const dy = this.ty - this.y;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (dist < 4) {
+      this.done = true;
+    } else {
+      this.x += (dx/dist) * this.speed * 2;
+      this.y += (dy/dist) * this.speed;
+      if (this.defective) {
+        this.y += Math.sin(frameCount * 0.3) * 0.8;
+        this.alpha -= 0.006;
+        if (this.alpha <= 0) this.done = true;
+      }
+    }
+  }
+  draw() {
+    ctx.save();
+    ctx.globalAlpha = this.alpha;
+    // trail
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size + 3, 0, Math.PI*2);
+    ctx.fillStyle = this.color + '22';
+    ctx.fill();
+    // core
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI*2);
+    ctx.fillStyle = this.defective ? '#ff1744' : this.color;
+    ctx.shadowColor = this.defective ? '#ff1744' : this.color;
+    ctx.shadowBlur  = 8;
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// Spawn particles periodically
+function maybeSpawn() {
+  if (!isRunning) return;
+  if (frameCount % 18 === 0 && particles.length < 40) {
+    particles.push(new Particle(Math.floor(Math.random() * (STATIONS.length - 1))));
+  }
+}
+
+function drawConveyor() {
+  const y  = H * 0.5;
+  const h  = 16;
+  // conveyor belt
+  ctx.save();
+  const grad = ctx.createLinearGradient(30, y-h/2, 30, y+h/2);
+  grad.addColorStop(0, '#2a3040');
+  grad.addColorStop(1, '#161b26');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.roundRect(30, y-h/2, W-60, h, 4);
+  ctx.fill();
+
+  // belt segments
+  if (isRunning) {
+    ctx.strokeStyle = '#1e2535';
+    ctx.lineWidth = 1;
+    const segW = 28;
+    const offset = (frameCount * 1.5) % segW;
+    for (let x = 30 - offset; x < W - 30; x += segW) {
+      ctx.beginPath();
+      ctx.moveTo(x, y - h/2);
+      ctx.lineTo(x, y + h/2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawStation(st, idx) {
+  const x = st.x * W;
+  const y = H * 0.5;
+  const bw = 62, bh = 80;
+
+  // station box
+  ctx.save();
+  const grad = ctx.createLinearGradient(x-bw/2, y-bh-14, x+bw/2, y+14);
+  grad.addColorStop(0, '#12161f');
+  grad.addColorStop(1, '#0a0c10');
+  ctx.fillStyle = grad;
+  ctx.strokeStyle = st.color + '55';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(x - bw/2, y - bh - 14, bw, bh, 4);
+  ctx.fill(); ctx.stroke();
+
+  // glow top border
+  ctx.beginPath();
+  ctx.moveTo(x - bw/2 + 4, y - bh - 14);
+  ctx.lineTo(x + bw/2 - 4, y - bh - 14);
+  ctx.strokeStyle = st.color;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = st.color;
+  ctx.shadowBlur  = 8;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // station icon (number)
+  ctx.fillStyle = st.color;
+  ctx.font = 'bold 11px Orbitron, monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(`0${idx+1}`, x, y - bh + 4);
+
+  // pencil icon or symbol
+  const icons = ['⚫','🪵','🟥','🔵','🔧','📦'];
+  ctx.font = '18px serif';
+  ctx.fillText(icons[idx], x, y - bh + 32);
+
+  // label
+  ctx.fillStyle = '#8a9ab0';
+  ctx.font = '9px Rajdhani, sans-serif';
+  const lines = st.label.split('\n');
+  lines.forEach((l,i) => ctx.fillText(l, x, y - bh + 52 + i*12));
+
+  // LED indicator
+  const ledOn = isRunning;
+  ctx.beginPath();
+  ctx.arc(x, y - 8, 4, 0, Math.PI*2);
+  ctx.fillStyle = ledOn ? st.color : '#1e2535';
+  if (ledOn) { ctx.shadowColor = st.color; ctx.shadowBlur = 10; }
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.restore();
+}
+
+function drawFrame() {
+  ctx.clearRect(0, 0, W, H);
+
+  // subtle grid
+  ctx.save();
+  ctx.strokeStyle = '#0e1118';
+  ctx.lineWidth = 0.5;
+  for (let x = 0; x < W; x += 40) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+  for (let y = 0; y < H; y += 40) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+  ctx.restore();
+
+  drawConveyor();
+  STATIONS.forEach((st, i) => drawStation(st, i));
+
+  // particles
+  maybeSpawn();
+  for (let i = particles.length - 1; i >= 0; i--) {
+    particles[i].update();
+    particles[i].draw();
+    if (particles[i].done) particles.splice(i, 1);
+  }
+
+  // "NOT RUNNING" overlay
+  if (!isRunning) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(10,12,16,0.55)';
+    ctx.fillRect(0,0,W,H);
+    ctx.fillStyle = 'rgba(74,85,104,0.6)';
+    ctx.font = 'bold 15px Orbitron, monospace';
+    ctx.textAlign = 'center';
+    ctx.letterSpacing = '4px';
+    ctx.fillText('LINE IDLE – PRESS START', W/2, H/2 + 5);
+    ctx.restore();
+  }
+
+  frameCount++;
+  requestAnimationFrame(drawFrame);
+}
+drawFrame();
+
+// sync canvas running state
+setInterval(() => {
+  const badge = document.getElementById('stateText').textContent;
+  isRunning = badge === 'RUNNING';
+}, 1000);
+
+</script>
+</body>
+</html>
