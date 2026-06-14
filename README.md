@@ -124,33 +124,5 @@ from(bucket: "factory")
 
 ---
 
-## Step 9 – Version control workflow
 
-```bash
-# After each meaningful change:
-git add .
-git commit -m "feat: add OEE gauge to Grafana dashboard"
-
-# Push to GitHub:
-git remote add origin https://github.com/YOUR_USERNAME/pencil-production-line.git
-git push -u origin main
-```
-
----
-
-## File structure
-
-```
-pencil_production_line/
-├── backend/
-│   ├── pencil_production_line.py   ← simulation logic
-│   ├── api.py                      ← Flask REST API
-│   ├── producer.py                 ← InfluxDB data streamer
-│   └── requirements.txt
-├── frontend/
-│   └── hmi.html                    ← HMI dashboard
-├── docker/
-│   └── docker-compose.yml
-├── .gitignore
-└── README.md
 ```
