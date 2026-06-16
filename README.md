@@ -10,8 +10,8 @@
 ## Step 1 – Clone / Init the repo
 
 ```bash
-git init pencil_production_line
-cd pencil_production_line
+git init pencil-production-line
+cd pencil-production-line
 git add .
 git commit -m "feat: initial project scaffold"
 ```
@@ -21,7 +21,6 @@ git commit -m "feat: initial project scaffold"
 ## Step 2 – Python environment
 
 ```bash
-cd backend
 python -m venv venv
 # Windows:
 venv\Scripts\activate
@@ -36,7 +35,6 @@ pip install -r requirements.txt
 ## Step 3 – Start Docker (InfluxDB + Grafana)
 
 ```bash
-cd ../docker
 docker compose up -d
 ```
 
@@ -52,7 +50,6 @@ docker ps
 ## Step 4 – Run the Flask API
 
 ```bash
-cd ../backend
 python api.py
 # Running on http://localhost:5000
 ```
@@ -61,7 +58,7 @@ python api.py
 
 ## Step 5 – Open the HMI
 
-Open `frontend/hmi.html` in your browser (double-click the file or use Live Server in VS Code).
+Open `hmi.html` in your browser (double-click the file or use Live Server in VS Code).
 
 Press **START** — the line begins. Watch particles move across the conveyor.
 
@@ -71,7 +68,6 @@ Press **START** — the line begins. Watch particles move across the conveyor.
 
 Open a second terminal (with venv active):
 ```bash
-cd backend
 python producer.py
 ```
 
@@ -124,5 +120,30 @@ from(bucket: "factory")
 
 ---
 
+## Step 9 – Version control workflow
 
+```bash
+# After each meaningful change:
+git add .
+git commit -m "feat: add OEE gauge to Grafana dashboard"
+
+# Push to GitHub:
+git remote add origin https://github.com/khalidmmos/Pencil-Production.git
+git push -u origin main
+```
+
+---
+
+## File structure
+
+```
+pencil-production-line/
+├── api.py                      ← Flask REST API
+├── pencil_production_line.py   ← simulation logic
+├── producer.py                 ← InfluxDB data streamer
+├── hmi.html                    ← HMI dashboard
+├── docker-compose.yml          ← InfluxDB + Grafana containers
+├── requirements.txt
+├── .gitignore
+└── README.md
 ```
